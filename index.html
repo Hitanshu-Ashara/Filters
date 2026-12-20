@@ -60,8 +60,6 @@
     display:flex; align-items:center; justify-content:center;
     background:#000; position:relative; overflow:hidden;
   }
-
-  /* Two stacked images for instant compare toggle */
   .slide img{
     position:absolute; inset:0;
     width:100%; height:100%;
@@ -79,7 +77,6 @@
     background: radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0, var(--vig,.12)) 100%);
   }
 
-  /* Compare chip at bottom center */
   .slide .label{
     position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
     background:rgba(0,0,0,.55); color:#fff; padding:7px 14px; border-radius:999px;
@@ -99,6 +96,17 @@
   .dots i{ width:6px; height:6px; border-radius:50%; background:#444;
     transition:background .2s, transform .2s; }
   .dots i.on{ background:#fff; transform:scale(1.25); }
+
+  /* ── Toast for errors ── */
+  .toast{
+    position:fixed; bottom:24px; left:50%; transform:translate(-50%, 20px);
+    background:#2a1515; color:#ffb4b4; padding:12px 20px; border-radius:10px;
+    font-size:.85rem; z-index:200; opacity:0; pointer-events:none;
+    transition:opacity .2s, transform .2s;
+    max-width:90vw; text-align:center;
+    border:1px solid #4a1f1f;
+  }
+  .toast.show{ opacity:1; transform:translate(-50%, 0); }
 
   /* ── Bottom sheet: version history ── */
   .sheet-backdrop{
@@ -142,7 +150,6 @@
     flex:1 1 auto;
     -webkit-overflow-scrolling:touch;
   }
-
   .ver-row{
     display:flex; gap:14px;
     padding:14px 4px;
@@ -172,8 +179,6 @@
 <!-- =============== SVG FILTER DEFINITIONS =============== -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-
-    <!-- ═══ F01V02 ═══ Kodachrome 70s + halation glow ═══ -->
     <filter id="kodachrome70s-v2" x="0" y="0" width="100%" height="100%"
             color-interpolation-filters="sRGB">
       <feComponentTransfer in="SourceGraphic" result="highlights">
@@ -220,7 +225,6 @@
         k1="0" k2="1" k3="0.5" k4="0"/>
     </filter>
 
-    <!-- ═══ F01V03 ═══ Kodachrome 70s + diffusion glow + soft focus ═══ -->
     <filter id="kodachrome70s-v3" x="0" y="0" width="100%" height="100%"
             color-interpolation-filters="sRGB">
       <feGaussianBlur in="SourceGraphic" stdDeviation="0.8" result="soft"/>
@@ -284,7 +288,6 @@
       <feComposite in="withHalation" in2="noiseCentered" operator="arithmetic"
         k1="0" k2="1" k3="0.5" k4="0"/>
     </filter>
-
   </defs>
 </svg>
 
@@ -307,7 +310,7 @@
   <div class="dots" id="dots"></div>
 </section>
 
-<!-- =============== BOTTOM SHEET: VERSION HISTORY =============== -->
+<!-- =============== BOTTOM SHEET =============== -->
 <div class="sheet-backdrop" id="sheetBackdrop"></div>
 <div class="sheet" id="versionSheet" role="dialog" aria-modal="true">
   <div class="sheet-head">
@@ -316,6 +319,9 @@
   </div>
   <div class="sheet-body" id="sheetBody"></div>
 </div>
+
+<!-- =============== ERROR TOAST =============== -->
+<div class="toast" id="toast"></div>
 
 <script>
 /* ============================================================
@@ -334,8 +340,6 @@ const VIGNETTE     = 0.12;
 const CURR_CODE = FILTER_ID + 'V' + String(VERSION).padStart(2, '0');
 const PREV_CODE = FILTER_ID + 'V' + String(PREV_VERSION).padStart(2, '0');
 
-/* Version history shown in the bottom sheet.
-   type: added (green) | removed (red) | neutral (white) */
 const CHANGELOG = [
   {
     code: 'F01V03',
@@ -382,51 +386,118 @@ const sheetClose    = document.getElementById('sheetClose');
 const sheetTitle    = document.getElementById('sheetTitle');
 const sheetBody     = document.getElementById('sheetBody');
 
+const toast         = document.getElementById('toast');
+
 let imageURL = null;
+let toastTimer = null;
 
 /* ============================================================
-   FILE LOADING
+   TOAST
+   ============================================================ */
+function showToast(msg){
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+}
+
+/* ============================================================
+   FILE LOADING — robust version
    ============================================================ */
 function loadFile(file){
-  if(!file || !file.type.startsWith('image/')) return;
+  console.log('[loadFile] called. file=', file);
+  if(!file){
+    console.warn('[loadFile] no file object');
+    showToast('No file selected.');
+    return;
+  }
+  console.log('[loadFile] name=%s type=%s size=%s',
+    file.name, file.type, file.size);
 
-  const url = URL.createObjectURL(file);
+  // Accept by MIME type OR by extension (some systems give empty MIME)
+  const isImage =
+    (file.type && file.type.startsWith('image/')) ||
+    /\.(jpe?g|png|gif|webp|bmp|avif)$/i.test(file.name || '');
+
+  if(!isImage){
+    console.warn('[loadFile] rejected non-image file:', file.type);
+    showToast('Please select an image file (JPG, PNG, etc.)');
+    return;
+  }
+
+  let url;
+  try {
+    url = URL.createObjectURL(file);
+  } catch(err){
+    console.error('[loadFile] createObjectURL failed:', err);
+    showToast('Could not read this file.');
+    return;
+  }
+
   const img = new Image();
 
   img.onload = () => {
-    const MAX = 1400;
-    const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+    console.log('[img] loaded', img.width, 'x', img.height);
+    try {
+      const MAX = 1400;
+      const scale = Math.min(1, MAX / Math.max(img.width, img.height));
 
-    if(scale < 1){
-      const canvas = document.createElement('canvas');
-      canvas.width  = Math.round(img.width  * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      canvas.toBlob(blob => {
-        imageURL = URL.createObjectURL(blob);
+      if(scale < 1){
+        const canvas = document.createElement('canvas');
+        canvas.width  = Math.round(img.width  * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob(blob => {
+          if(!blob){
+            console.warn('[toBlob] returned null — using original URL');
+            imageURL = url;
+          } else {
+            imageURL = URL.createObjectURL(blob);
+            URL.revokeObjectURL(url);
+          }
+          startReel();
+        }, 'image/jpeg', 0.92);
+      } else {
+        imageURL = url;
         startReel();
-      }, 'image/jpeg', 0.92);
-    } else {
-      imageURL = url;
-      startReel();
+      }
+    } catch(err){
+      console.error('[img.onload] error:', err);
+      showToast('Could not process this image.');
+      URL.revokeObjectURL(url);
     }
   };
-  img.onerror = () => URL.revokeObjectURL(url);
+
+  img.onerror = (err) => {
+    console.error('[img] failed to load:', file.name, file.type, err);
+    URL.revokeObjectURL(url);
+    showToast('Could not load this image. Try JPG or PNG. (HEIC from iPhone Photos is often unsupported.)');
+  };
+
   img.src = url;
 }
 
 function startReel(){
-  buildReel();
-  uploadScreen.classList.remove('active');
-  reelScreen.classList.add('active');
-  requestAnimationFrame(() => {
-    reel.scrollTo({ left: 0 });
-    updateTitle();
-  });
+  console.log('[startReel] imageURL=', imageURL);
+  try {
+    buildReel();
+    uploadScreen.classList.remove('active');
+    reelScreen.classList.add('active');
+    requestAnimationFrame(() => {
+      reel.scrollTo({ left: 0 });
+      updateTitle();
+    });
+  } catch(err){
+    console.error('[startReel] error:', err);
+    showToast('Something went wrong displaying the image.');
+  }
 }
 
-fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
+fileInput.addEventListener('change', e => {
+  console.log('[change] file input changed');
+  loadFile(e.target.files && e.target.files[0]);
+});
 
 ['dragenter','dragover'].forEach(ev =>
   drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); })
@@ -434,10 +505,13 @@ fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
 ['dragleave','drop'].forEach(ev =>
   drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); })
 );
-drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+drop.addEventListener('drop', e => {
+  console.log('[drop] file dropped');
+  loadFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+});
 
 /* ============================================================
-   BUILD REEL — one slide per filter (currently just F01)
+   BUILD REEL
    ============================================================ */
 function buildReel(){
   reel.innerHTML = '';
@@ -445,10 +519,8 @@ function buildReel(){
 
   const slide = document.createElement('div');
   slide.className = 'slide vignette';
-  slide.style.setProperty('--vig', VIGNETTE);
+  slide.style.setProperty('--vig', String(VIGNETTE));
 
-  /* Two stacked images — same source, different filters.
-     Both render immediately so toggling is instant. */
   const imgCurrent = document.createElement('img');
   imgCurrent.className = 'img-current';
   imgCurrent.src = imageURL;
@@ -461,7 +533,6 @@ function buildReel(){
   imgPrevious.style.filter = FILTER_CSS[PREV_VERSION];
   slide.appendChild(imgPrevious);
 
-  /* Compare chip */
   const label = document.createElement('div');
   label.className = 'label';
   setLabelContent(label, CURR_CODE);
@@ -488,7 +559,7 @@ function setLabelContent(label, code){
 }
 
 /* ============================================================
-   SCROLL SYNC — update top title + dots
+   SCROLL SYNC
    ============================================================ */
 let scrollTimer;
 reel.addEventListener('scroll', () => {
@@ -508,7 +579,7 @@ function updateTitle(){
 }
 
 /* ============================================================
-   VERSION HISTORY BOTTOM SHEET
+   VERSION HISTORY SHEET
    ============================================================ */
 function renderSheet(){
   sheetTitle.textContent = CURR_CODE;
@@ -547,4 +618,20 @@ function closeSheet(){
   versionSheet.classList.remove('open');
 }
 
-reelTitle.addEventListener('click', openSheet)
+reelTitle.addEventListener('click', openSheet);
+sheetClose.addEventListener('click', closeSheet);
+sheetBackdrop.addEventListener('click', closeSheet);
+
+/* ============================================================
+   BACK
+   ============================================================ */
+backBtn.addEventListener('click', () => {
+  reelScreen.classList.remove('active');
+  uploadScreen.classList.add('active');
+  if(imageURL) URL.revokeObjectURL(imageURL);
+  imageURL = null;
+  fileInput.value = '';
+});
+</script>
+</body>
+</html>
