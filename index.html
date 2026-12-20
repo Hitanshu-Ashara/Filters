@@ -2,93 +2,549 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>ANWAI | Coming Soon</title>
-
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600&display=swap" rel="stylesheet">
-
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Filter Tester</title>
 <style>
+  :root{
+    --bg:#0a0a0a; --panel:#141414; --line:#262626;
+    --text:#f0f0f0; --muted:#8a8a8a;
+    --add:#4ade80; --rem:#f87171;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif; overflow:hidden; }
 
-*{
-    margin:0;
-    padding:0;
-    box-sizing:border-box;
-}
+  .screen{ position:fixed; inset:0; display:none; flex-direction:column; }
+  .screen.active{ display:flex; }
 
-html,
-body{
-    width:100%;
-    height:100%;
-}
+  .topbar{
+    height:56px; flex:0 0 56px; display:flex; align-items:center;
+    padding:0 12px; background:var(--bg); border-bottom:1px solid var(--line);
+    position:relative; z-index:10;
+  }
+  .topbar .title{
+    position:absolute; left:50%; transform:translateX(-50%);
+    font-size:.95rem; font-weight:600; letter-spacing:.04em;
+    cursor:pointer; user-select:none;
+    padding:6px 14px; border-radius:999px;
+    transition:background .15s;
+  }
+  .topbar .title:hover{ background:var(--panel); }
 
-body{
-    display:flex;
-    justify-content:center;
-    align-items:center;
-    background:#EEEAE1;
-    font-family:'Poppins',sans-serif;
-}
+  .iconbtn{
+    width:40px; height:40px; border:0; background:transparent; color:var(--text);
+    border-radius:10px; cursor:pointer; display:grid; place-items:center; font-size:1.2rem;
+  }
+  .iconbtn:hover{ background:var(--panel); }
 
-.container{
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-    justify-content:center;
-}
+  #uploadScreen{ align-items:center; justify-content:center; padding:24px; }
+  .drop{
+    width:100%; max-width:520px; border:2px dashed #3a3a3a; border-radius:16px;
+    padding:56px 24px; text-align:center; cursor:pointer;
+    transition:border-color .2s, background .2s;
+  }
+  .drop:hover,.drop.over{ border-color:#fff; background:#101010; }
+  .drop input{ display:none; }
+  .drop .big{ font-size:1rem; font-weight:500; }
+  .drop .hint{ font-size:.78rem; color:var(--muted); margin-top:8px; }
 
-.logo{
-    width:419px;
-    height:88px;
-    display:block;
-}
+  .reel{
+    flex:1; display:flex; overflow-x:auto; overflow-y:hidden;
+    scroll-snap-type:x mandatory; scroll-behavior:smooth;
+    scrollbar-width:none;
+  }
+  .reel::-webkit-scrollbar{ display:none; }
 
-.text{
-    margin-top:8px;
-    color:#6D3C40;
-    font-size:22px;
-    line-height:42px;
-    font-weight:600;
-    letter-spacing:0.5px;
-    text-transform:uppercase;
-}
+  .slide{
+    flex:0 0 100%; height:100%; scroll-snap-align:center;
+    display:flex; align-items:center; justify-content:center;
+    background:#000; position:relative; overflow:hidden;
+  }
 
-/* Mobile */
+  /* Two stacked images for instant compare toggle */
+  .slide img{
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    object-fit:contain; display:block;
+    z-index:0;
+    transition:opacity 60ms linear;
+    pointer-events:none;
+  }
+  .slide img.img-previous{ opacity:0; }
+  .slide.comparing img.img-current{ opacity:0; }
+  .slide.comparing img.img-previous{ opacity:1; }
 
-@media (max-width:768px){
+  .slide.vignette::after{
+    content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
+    background: radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0, var(--vig,.12)) 100%);
+  }
 
-    .logo{
-        width:253px;
-        height:53px;
-    }
+  /* Compare chip at bottom center */
+  .slide .label{
+    position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,.55); color:#fff; padding:7px 14px; border-radius:999px;
+    font-size:.8rem; letter-spacing:.08em; font-weight:600; white-space:nowrap;
+    backdrop-filter:blur(6px); z-index:2;
+    cursor:pointer; user-select:none;
+    transition:background .15s, color .15s;
+    display:flex; align-items:center; gap:7px;
+  }
+  .slide .label .cmp{ opacity:.7; font-weight:400; font-size:.9em; }
+  .slide.comparing .label{ background:rgba(255,255,255,.92); color:#000; }
 
-    .text{
-        margin-top:4px;
-        font-size:16px;
-        line-height:24px;
-        font-weight:600;
-    }
+  .dots{
+    position:absolute; bottom:56px; left:50%; transform:translateX(-50%);
+    display:flex; gap:6px; z-index:5;
+  }
+  .dots i{ width:6px; height:6px; border-radius:50%; background:#444;
+    transition:background .2s, transform .2s; }
+  .dots i.on{ background:#fff; transform:scale(1.25); }
 
-}
+  /* ── Bottom sheet: version history ── */
+  .sheet-backdrop{
+    position:fixed; inset:0;
+    background:rgba(0,0,0,.65);
+    opacity:0; pointer-events:none;
+    transition:opacity .2s ease;
+    z-index:100;
+  }
+  .sheet-backdrop.open{ opacity:1; pointer-events:auto; }
 
+  .sheet{
+    position:fixed; left:0; right:0; bottom:0;
+    background:var(--panel);
+    border-top:1px solid var(--line);
+    border-radius:16px 16px 0 0;
+    max-height:72vh;
+    transform:translateY(100%);
+    transition:transform .3s cubic-bezier(.2,.8,.2,1);
+    z-index:101;
+    display:flex; flex-direction:column;
+    box-shadow:0 -8px 32px rgba(0,0,0,.5);
+  }
+  .sheet.open{ transform:translateY(0); }
+
+  .sheet-head{
+    position:relative;
+    display:flex; align-items:center;
+    padding:8px 12px;
+    border-bottom:1px solid var(--line);
+    flex:0 0 auto;
+  }
+  .sheet-title{
+    position:absolute; left:50%; transform:translateX(-50%);
+    font-size:.95rem; font-weight:600; letter-spacing:.04em;
+    pointer-events:none;
+  }
+  .sheet-body{
+    overflow-y:auto;
+    padding:4px 12px 24px;
+    flex:1 1 auto;
+    -webkit-overflow-scrolling:touch;
+  }
+
+  .ver-row{
+    display:flex; gap:14px;
+    padding:14px 4px;
+    border-bottom:1px solid var(--line);
+  }
+  .ver-row:last-child{ border-bottom:0; }
+  .ver-name{
+    flex:0 0 68px;
+    font-weight:700; font-size:.82rem; letter-spacing:.06em;
+    color:#fff;
+    padding-top:1px;
+  }
+  .ver-changes{
+    flex:1 1 auto;
+    display:flex; flex-direction:column; gap:5px;
+  }
+  .ver-change{
+    font-size:.8rem; line-height:1.4;
+  }
+  .ver-change.added{ color:var(--add); }
+  .ver-change.removed{ color:var(--rem); }
+  .ver-change.neutral{ color:#f0f0f0; }
 </style>
-
 </head>
-
 <body>
 
-<div class="container">
+<!-- =============== SVG FILTER DEFINITIONS =============== -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
 
-    <img src="logo.svg" alt="ANWAI Logo" class="logo">
+    <!-- ═══ F01V02 ═══ Kodachrome 70s + halation glow ═══ -->
+    <filter id="kodachrome70s-v2" x="0" y="0" width="100%" height="100%"
+            color-interpolation-filters="sRGB">
+      <feComponentTransfer in="SourceGraphic" result="highlights">
+        <feFuncR type="linear" slope="3" intercept="-2"/>
+        <feFuncG type="linear" slope="3" intercept="-2"/>
+        <feFuncB type="linear" slope="3" intercept="-2"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="highlights" stdDeviation="14" result="haloBlur"/>
+      <feColorMatrix in="haloBlur" type="matrix" values="
+        1.30 0.15 0.00 0 0.04
+        0.20 0.90 0.00 0 0.01
+        0.00 0.00 0.50 0 0.00
+        0.00 0.00 0.00 1 0" result="haloWarm"/>
+      <feComponentTransfer in="haloWarm" result="haloDim">
+        <feFuncR type="linear" slope="0.70"/>
+        <feFuncG type="linear" slope="0.70"/>
+        <feFuncB type="linear" slope="0.70"/>
+      </feComponentTransfer>
+      <feColorMatrix in="SourceGraphic" type="saturate" values="1.15" result="sat"/>
+      <feColorMatrix in="sat" type="matrix" values="
+        1.08 0.02 0.00 0 0.015
+        0.00 1.03 0.02 0 0.010
+        0.00 0.03 0.88 0 -0.010
+        0 0 0 1 0" result="warm"/>
+      <feComponentTransfer in="warm" result="curved">
+        <feFuncR type="table" tableValues="0.060 0.150 0.280 0.460 0.670 0.840 0.950 0.990"/>
+        <feFuncG type="table" tableValues="0.055 0.130 0.260 0.440 0.640 0.810 0.920 0.970"/>
+        <feFuncB type="table" tableValues="0.050 0.110 0.220 0.390 0.590 0.760 0.880 0.940"/>
+      </feComponentTransfer>
+      <feBlend in="curved" in2="haloDim" mode="screen" result="glow"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.85"
+                    numOctaves="2" seed="42" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0 0 0 0 1" result="noiseGray"/>
+      <feComponentTransfer in="noiseGray" result="noiseCentered">
+        <feFuncR type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncG type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncB type="linear" slope="0.8" intercept="-0.4"/>
+      </feComponentTransfer>
+      <feComposite in="glow" in2="noiseCentered" operator="arithmetic"
+        k1="0" k2="1" k3="0.5" k4="0"/>
+    </filter>
 
-    <div class="text">
-        COMING SOON.
-    </div>
+    <!-- ═══ F01V03 ═══ Kodachrome 70s + diffusion glow + soft focus ═══ -->
+    <filter id="kodachrome70s-v3" x="0" y="0" width="100%" height="100%"
+            color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="0.8" result="soft"/>
+      <feComponentTransfer in="SourceGraphic" result="bloomExtract">
+        <feFuncR type="linear" slope="4" intercept="-3.1"/>
+        <feFuncG type="linear" slope="4" intercept="-3.1"/>
+        <feFuncB type="linear" slope="4" intercept="-3.1"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="bloomExtract" stdDeviation="18" result="bloomBlur"/>
+      <feColorMatrix in="bloomBlur" type="matrix" values="
+        1.05 0.05 0.03 0 0.02
+        0.03 0.88 0.03 0 0.01
+        0.00 0.03 0.75 0 0.00
+        0 0 0 1 0" result="bloomTint"/>
+      <feComponentTransfer in="bloomTint" result="bloomDim">
+        <feFuncR type="linear" slope="0.25"/>
+        <feFuncG type="linear" slope="0.25"/>
+        <feFuncB type="linear" slope="0.25"/>
+      </feComponentTransfer>
+      <feColorMatrix in="soft" type="saturate" values="1.15" result="sat"/>
+      <feColorMatrix in="sat" type="matrix" values="
+        1.08 0.02 0.00 0 0.015
+        0.00 1.03 0.02 0 0.010
+        0.00 0.03 0.88 0 -0.010
+        0 0 0 1 0" result="warm"/>
+      <feComponentTransfer in="warm" result="curved">
+        <feFuncR type="table" tableValues="0.060 0.150 0.280 0.460 0.670 0.840 0.950 0.990"/>
+        <feFuncG type="table" tableValues="0.055 0.130 0.260 0.440 0.640 0.810 0.920 0.970"/>
+        <feFuncB type="table" tableValues="0.050 0.110 0.220 0.390 0.590 0.760 0.880 0.940"/>
+      </feComponentTransfer>
+      <feComponentTransfer in="SourceGraphic" result="haloExtract">
+        <feFuncR type="linear" slope="3" intercept="-2"/>
+        <feFuncG type="linear" slope="3" intercept="-2"/>
+        <feFuncB type="linear" slope="3" intercept="-2"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="haloExtract" stdDeviation="12" result="haloBlur"/>
+      <feColorMatrix in="haloBlur" type="matrix" values="
+        1.30 0.15 0.00 0 0.04
+        0.20 0.90 0.00 0 0.01
+        0.00 0.00 0.50 0 0.00
+        0 0 0 1 0" result="haloWarm"/>
+      <feComponentTransfer in="haloWarm" result="haloDim">
+        <feFuncR type="linear" slope="0.40"/>
+        <feFuncG type="linear" slope="0.40"/>
+        <feFuncB type="linear" slope="0.40"/>
+      </feComponentTransfer>
+      <feBlend in="curved" in2="bloomDim" mode="screen" result="withBloom"/>
+      <feBlend in="withBloom" in2="haloDim" mode="screen" result="withHalation"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.85"
+                    numOctaves="2" seed="42" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0 0 0 0 1" result="noiseGray"/>
+      <feComponentTransfer in="noiseGray" result="noiseCentered">
+        <feFuncR type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncG type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncB type="linear" slope="0.8" intercept="-0.4"/>
+      </feComponentTransfer>
+      <feComposite in="withHalation" in2="noiseCentered" operator="arithmetic"
+        k1="0" k2="1" k3="0.5" k4="0"/>
+    </filter>
 
+  </defs>
+</svg>
+
+<!-- =============== UPLOAD =============== -->
+<section id="uploadScreen" class="screen active">
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept="image/*">
+    <div class="big">Tap to add a photo</div>
+    <div class="hint">or drag &amp; drop it here</div>
+  </label>
+</section>
+
+<!-- =============== REEL =============== -->
+<section id="reelScreen" class="screen">
+  <div class="topbar">
+    <button class="iconbtn" id="backBtn" aria-label="Back">&#8592;</button>
+    <div class="title" id="reelTitle">F01V03</div>
+  </div>
+  <div class="reel" id="reel"></div>
+  <div class="dots" id="dots"></div>
+</section>
+
+<!-- =============== BOTTOM SHEET: VERSION HISTORY =============== -->
+<div class="sheet-backdrop" id="sheetBackdrop"></div>
+<div class="sheet" id="versionSheet" role="dialog" aria-modal="true">
+  <div class="sheet-head">
+    <button class="iconbtn" id="sheetClose" aria-label="Close">&#10005;</button>
+    <div class="sheet-title" id="sheetTitle">F01V03</div>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
 </div>
 
-</body>
-</html>
+<script>
+/* ============================================================
+   FILTER DATA
+   ============================================================ */
+const VERSION      = 3;
+const PREV_VERSION = 2;
+
+const FILTER_ID    = 'F01';
+const FILTER_CSS   = {
+  2: 'url(#kodachrome70s-v2)',
+  3: 'url(#kodachrome70s-v3)'
+};
+const VIGNETTE     = 0.12;
+
+const CURR_CODE = FILTER_ID + 'V' + String(VERSION).padStart(2, '0');
+const PREV_CODE = FILTER_ID + 'V' + String(PREV_VERSION).padStart(2, '0');
+
+/* Version history shown in the bottom sheet.
+   type: added (green) | removed (red) | neutral (white) */
+const CHANGELOG = [
+  {
+    code: 'F01V03',
+    entries: [
+      { type:'added',   text:'Added diffusion glow (Pro-Mist / Orton, threshold 0.775, blur 18px, 25% screen)' },
+      { type:'added',   text:'Added soft-focus base blur (0.8px)' },
+      { type:'neutral', text:'Reduced halation intensity 70% \u2192 40%' },
+      { type:'added',   text:'Downscale on upload (max 1400px) for consistent filter scale' }
+    ]
+  },
+  {
+    code: 'F01V02',
+    entries: [
+      { type:'removed', text:'Removed subtle bloom (feComposite 0.10)' },
+      { type:'added',   text:'Added halation glow (highlight extract \u2192 blur \u2192 warm tint \u2192 screen 70%)' }
+    ]
+  },
+  {
+    code: 'F01V01',
+    entries: [
+      { type:'neutral', text:'Initial Kodachrome 70s look' },
+      { type:'neutral', text:'Warm shift, lifted blacks, soft S-curve' },
+      { type:'neutral', text:'Fine film grain' },
+      { type:'neutral', text:'Subtle highlight bloom' }
+    ]
+  }
+];
+
+/* ============================================================
+   ELEMENTS
+   ============================================================ */
+const uploadScreen  = document.getElementById('uploadScreen');
+const reelScreen    = document.getElementById('reelScreen');
+const fileInput     = document.getElementById('file');
+const drop          = document.getElementById('drop');
+const reel          = document.getElementById('reel');
+const dots          = document.getElementById('dots');
+const reelTitle     = document.getElementById('reelTitle');
+const backBtn       = document.getElementById('backBtn');
+
+const sheetBackdrop = document.getElementById('sheetBackdrop');
+const versionSheet  = document.getElementById('versionSheet');
+const sheetClose    = document.getElementById('sheetClose');
+const sheetTitle    = document.getElementById('sheetTitle');
+const sheetBody     = document.getElementById('sheetBody');
+
+let imageURL = null;
+
+/* ============================================================
+   FILE LOADING
+   ============================================================ */
+function loadFile(file){
+  if(!file || !file.type.startsWith('image/')) return;
+
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+
+  img.onload = () => {
+    const MAX = 1400;
+    const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+
+    if(scale < 1){
+      const canvas = document.createElement('canvas');
+      canvas.width  = Math.round(img.width  * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(blob => {
+        imageURL = URL.createObjectURL(blob);
+        startReel();
+      }, 'image/jpeg', 0.92);
+    } else {
+      imageURL = url;
+      startReel();
+    }
+  };
+  img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+}
+
+function startReel(){
+  buildReel();
+  uploadScreen.classList.remove('active');
+  reelScreen.classList.add('active');
+  requestAnimationFrame(() => {
+    reel.scrollTo({ left: 0 });
+    updateTitle();
+  });
+}
+
+fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
+
+['dragenter','dragover'].forEach(ev =>
+  drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); })
+);
+['dragleave','drop'].forEach(ev =>
+  drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); })
+);
+drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+
+/* ============================================================
+   BUILD REEL — one slide per filter (currently just F01)
+   ============================================================ */
+function buildReel(){
+  reel.innerHTML = '';
+  dots.innerHTML = '';
+
+  const slide = document.createElement('div');
+  slide.className = 'slide vignette';
+  slide.style.setProperty('--vig', VIGNETTE);
+
+  /* Two stacked images — same source, different filters.
+     Both render immediately so toggling is instant. */
+  const imgCurrent = document.createElement('img');
+  imgCurrent.className = 'img-current';
+  imgCurrent.src = imageURL;
+  imgCurrent.style.filter = FILTER_CSS[VERSION];
+  slide.appendChild(imgCurrent);
+
+  const imgPrevious = document.createElement('img');
+  imgPrevious.className = 'img-previous';
+  imgPrevious.src = imageURL;
+  imgPrevious.style.filter = FILTER_CSS[PREV_VERSION];
+  slide.appendChild(imgPrevious);
+
+  /* Compare chip */
+  const label = document.createElement('div');
+  label.className = 'label';
+  setLabelContent(label, CURR_CODE);
+  label.addEventListener('click', e => {
+    e.stopPropagation();
+    slide.classList.toggle('comparing');
+    const comparing = slide.classList.contains('comparing');
+    setLabelContent(label, comparing ? PREV_CODE : CURR_CODE);
+    updateTitle();
+  });
+  slide.appendChild(label);
+
+  reel.appendChild(slide);
+
+  const dot = document.createElement('i');
+  dot.classList.add('on');
+  dots.appendChild(dot);
+
+  updateTitle();
+}
+
+function setLabelContent(label, code){
+  label.innerHTML = '<span>' + code + '</span><span class="cmp">\u21C4</span>';
+}
+
+/* ============================================================
+   SCROLL SYNC — update top title + dots
+   ============================================================ */
+let scrollTimer;
+reel.addEventListener('scroll', () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(updateTitle, 60);
+});
+
+function updateTitle(){
+  const slides = reel.children;
+  if(!slides.length) return;
+  const idx = Math.round(reel.scrollLeft / (reel.clientWidth || 1));
+  const clamped = Math.max(0, Math.min(slides.length - 1, idx));
+  const slide = slides[clamped];
+  const comparing = slide.classList.contains('comparing');
+  reelTitle.textContent = comparing ? PREV_CODE : CURR_CODE;
+  [...dots.children].forEach((d, i) => d.classList.toggle('on', i === clamped));
+}
+
+/* ============================================================
+   VERSION HISTORY BOTTOM SHEET
+   ============================================================ */
+function renderSheet(){
+  sheetTitle.textContent = CURR_CODE;
+  sheetBody.innerHTML = '';
+
+  CHANGELOG.forEach(ver => {
+    const row = document.createElement('div');
+    row.className = 'ver-row';
+
+    const name = document.createElement('div');
+    name.className = 'ver-name';
+    name.textContent = ver.code;
+    row.appendChild(name);
+
+    const changes = document.createElement('div');
+    changes.className = 'ver-changes';
+    ver.entries.forEach(en => {
+      const c = document.createElement('div');
+      c.className = 'ver-change ' + en.type;
+      c.textContent = en.text;
+      changes.appendChild(c);
+    });
+    row.appendChild(changes);
+
+    sheetBody.appendChild(row);
+  });
+}
+
+function openSheet(){
+  renderSheet();
+  sheetBackdrop.classList.add('open');
+  versionSheet.classList.add('open');
+}
+function closeSheet(){
+  sheetBackdrop.classList.remove('open');
+  versionSheet.classList.remove('open');
+}
+
+reelTitle.addEventListener('click', openSheet)
