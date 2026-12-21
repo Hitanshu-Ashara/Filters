@@ -59,35 +59,52 @@
     flex:0 0 100%; height:100%; scroll-snap-align:center;
     display:flex; align-items:center; justify-content:center;
     background:#000; position:relative; overflow:hidden;
+    /* disable native long-press / selection on the slide */
+    -webkit-touch-callout:none;
+    -webkit-user-select:none; user-select:none;
+    touch-action:pan-x;
   }
+
+  /* All layers stacked. Opacity-only toggling = zero flash, zero reload */
   .slide img{
     position:absolute; inset:0;
     width:100%; height:100%;
     object-fit:contain; display:block;
-    z-index:0;
-    transition:opacity 60ms linear;
     pointer-events:none;
+    /* no transition → instant swap */
   }
-  .slide img.img-previous{ opacity:0; }
-  .slide.comparing img.img-current{ opacity:0; }
-  .slide.comparing img.img-previous{ opacity:1; }
+  .slide img.layer-original{ opacity:0; z-index:2; }
+  .slide img.layer-previous{ opacity:0; z-index:1; }
+  .slide img.layer-current{  opacity:1; z-index:0; }
+
+  /* Comparing (chip) → show previous version */
+  .slide.comparing img.layer-current{  opacity:0; }
+  .slide.comparing img.layer-previous{ opacity:1; }
+
+  /* Holding (long-press) → show original, overrides everything */
+  .slide.holding img.layer-current{  opacity:0; }
+  .slide.holding img.layer-previous{ opacity:0; }
+  .slide.holding img.layer-original{ opacity:1; z-index:3; }
 
   .slide.vignette::after{
     content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
     background: radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0, var(--vig,.12)) 100%);
   }
+  /* Hide vignette while showing original */
+  .slide.holding::after{ opacity:0; }
 
   .slide .label{
     position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
     background:rgba(0,0,0,.55); color:#fff; padding:7px 14px; border-radius:999px;
     font-size:.8rem; letter-spacing:.08em; font-weight:600; white-space:nowrap;
-    backdrop-filter:blur(6px); z-index:2;
+    backdrop-filter:blur(6px); z-index:4;
     cursor:pointer; user-select:none;
     transition:background .15s, color .15s;
     display:flex; align-items:center; gap:7px;
   }
   .slide .label .cmp{ opacity:.7; font-weight:400; font-size:.9em; }
   .slide.comparing .label{ background:rgba(255,255,255,.92); color:#000; }
+  .slide.holding .label{ opacity:0; pointer-events:none; }
 
   .dots{
     position:absolute; bottom:56px; left:50%; transform:translateX(-50%);
@@ -97,7 +114,7 @@
     transition:background .2s, transform .2s; }
   .dots i.on{ background:#fff; transform:scale(1.25); }
 
-  /* ── Toast for errors ── */
+  /* Toast */
   .toast{
     position:fixed; bottom:24px; left:50%; transform:translate(-50%, 20px);
     background:#2a1515; color:#ffb4b4; padding:12px 20px; border-radius:10px;
@@ -108,7 +125,7 @@
   }
   .toast.show{ opacity:1; transform:translate(-50%, 0); }
 
-  /* ── Bottom sheet: version history ── */
+  /* Bottom sheet */
   .sheet-backdrop{
     position:fixed; inset:0;
     background:rgba(0,0,0,.65);
@@ -166,9 +183,7 @@
     flex:1 1 auto;
     display:flex; flex-direction:column; gap:5px;
   }
-  .ver-change{
-    font-size:.8rem; line-height:1.4;
-  }
+  .ver-change{ font-size:.8rem; line-height:1.4; }
   .ver-change.added{ color:var(--add); }
   .ver-change.removed{ color:var(--rem); }
   .ver-change.neutral{ color:#f0f0f0; }
@@ -176,7 +191,7 @@
 </head>
 <body>
 
-<!-- =============== SVG FILTER DEFINITIONS =============== -->
+<!-- =============== SVG FILTERS =============== -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <filter id="kodachrome70s-v2" x="0" y="0" width="100%" height="100%"
@@ -310,7 +325,7 @@
   <div class="dots" id="dots"></div>
 </section>
 
-<!-- =============== BOTTOM SHEET =============== -->
+<!-- =============== SHEET =============== -->
 <div class="sheet-backdrop" id="sheetBackdrop"></div>
 <div class="sheet" id="versionSheet" role="dialog" aria-modal="true">
   <div class="sheet-head">
@@ -320,7 +335,6 @@
   <div class="sheet-body" id="sheetBody"></div>
 </div>
 
-<!-- =============== ERROR TOAST =============== -->
 <div class="toast" id="toast"></div>
 
 <script>
@@ -402,42 +416,27 @@ function showToast(msg){
 }
 
 /* ============================================================
-   FILE LOADING — robust version
+   FILE LOADING
    ============================================================ */
 function loadFile(file){
-  console.log('[loadFile] called. file=', file);
-  if(!file){
-    console.warn('[loadFile] no file object');
-    showToast('No file selected.');
-    return;
-  }
-  console.log('[loadFile] name=%s type=%s size=%s',
-    file.name, file.type, file.size);
+  if(!file){ showToast('No file selected.'); return; }
 
-  // Accept by MIME type OR by extension (some systems give empty MIME)
   const isImage =
     (file.type && file.type.startsWith('image/')) ||
     /\.(jpe?g|png|gif|webp|bmp|avif)$/i.test(file.name || '');
 
   if(!isImage){
-    console.warn('[loadFile] rejected non-image file:', file.type);
     showToast('Please select an image file (JPG, PNG, etc.)');
     return;
   }
 
   let url;
-  try {
-    url = URL.createObjectURL(file);
-  } catch(err){
-    console.error('[loadFile] createObjectURL failed:', err);
-    showToast('Could not read this file.');
-    return;
-  }
+  try { url = URL.createObjectURL(file); }
+  catch(err){ showToast('Could not read this file.'); return; }
 
   const img = new Image();
 
   img.onload = () => {
-    console.log('[img] loaded', img.width, 'x', img.height);
     try {
       const MAX = 1400;
       const scale = Math.min(1, MAX / Math.max(img.width, img.height));
@@ -449,10 +448,8 @@ function loadFile(file){
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
 
         canvas.toBlob(blob => {
-          if(!blob){
-            console.warn('[toBlob] returned null — using original URL');
-            imageURL = url;
-          } else {
+          if(!blob){ imageURL = url; }
+          else {
             imageURL = URL.createObjectURL(blob);
             URL.revokeObjectURL(url);
           }
@@ -463,23 +460,20 @@ function loadFile(file){
         startReel();
       }
     } catch(err){
-      console.error('[img.onload] error:', err);
       showToast('Could not process this image.');
       URL.revokeObjectURL(url);
     }
   };
 
-  img.onerror = (err) => {
-    console.error('[img] failed to load:', file.name, file.type, err);
+  img.onerror = () => {
     URL.revokeObjectURL(url);
-    showToast('Could not load this image. Try JPG or PNG. (HEIC from iPhone Photos is often unsupported.)');
+    showToast('Could not load this image. Try JPG or PNG.');
   };
 
   img.src = url;
 }
 
 function startReel(){
-  console.log('[startReel] imageURL=', imageURL);
   try {
     buildReel();
     uploadScreen.classList.remove('active');
@@ -489,15 +483,11 @@ function startReel(){
       updateTitle();
     });
   } catch(err){
-    console.error('[startReel] error:', err);
     showToast('Something went wrong displaying the image.');
   }
 }
 
-fileInput.addEventListener('change', e => {
-  console.log('[change] file input changed');
-  loadFile(e.target.files && e.target.files[0]);
-});
+fileInput.addEventListener('change', e => loadFile(e.target.files && e.target.files[0]));
 
 ['dragenter','dragover'].forEach(ev =>
   drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); })
@@ -505,13 +495,13 @@ fileInput.addEventListener('change', e => {
 ['dragleave','drop'].forEach(ev =>
   drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); })
 );
-drop.addEventListener('drop', e => {
-  console.log('[drop] file dropped');
-  loadFile(e.dataTransfer.files && e.dataTransfer.files[0]);
-});
+drop.addEventListener('drop', e => loadFile(e.dataTransfer.files && e.dataTransfer.files[0]));
 
 /* ============================================================
-   BUILD REEL
+   BUILD REEL — 3 stacked layers per slide:
+     layer-current  (filtered, current version)  ← default
+     layer-previous (filtered, previous version) ← chip toggle
+     layer-original (no filter)                  ← long-press
    ============================================================ */
 function buildReel(){
   reel.innerHTML = '';
@@ -521,18 +511,27 @@ function buildReel(){
   slide.className = 'slide vignette';
   slide.style.setProperty('--vig', String(VIGNETTE));
 
+  /* Current version */
   const imgCurrent = document.createElement('img');
-  imgCurrent.className = 'img-current';
+  imgCurrent.className = 'layer-current';
   imgCurrent.src = imageURL;
   imgCurrent.style.filter = FILTER_CSS[VERSION];
   slide.appendChild(imgCurrent);
 
+  /* Previous version */
   const imgPrevious = document.createElement('img');
-  imgPrevious.className = 'img-previous';
+  imgPrevious.className = 'layer-previous';
   imgPrevious.src = imageURL;
   imgPrevious.style.filter = FILTER_CSS[PREV_VERSION];
   slide.appendChild(imgPrevious);
 
+  /* Original (unfiltered) */
+  const imgOriginal = document.createElement('img');
+  imgOriginal.className = 'layer-original';
+  imgOriginal.src = imageURL;
+  slide.appendChild(imgOriginal);
+
+  /* Compare chip */
   const label = document.createElement('div');
   label.className = 'label';
   setLabelContent(label, CURR_CODE);
@@ -545,6 +544,8 @@ function buildReel(){
   });
   slide.appendChild(label);
 
+  attachHoldHandlers(slide);
+
   reel.appendChild(slide);
 
   const dot = document.createElement('i');
@@ -556,6 +557,61 @@ function buildReel(){
 
 function setLabelContent(label, code){
   label.innerHTML = '<span>' + code + '</span><span class="cmp">\u21C4</span>';
+}
+
+/* ============================================================
+   LONG-PRESS TO SHOW ORIGINAL
+   - Works with touch + mouse
+   - Short delay (~120ms) avoids triggering on normal taps/swipes
+   - Cancels if the user moves (so reel scrolling still works)
+   ============================================================ */
+function attachHoldHandlers(slide){
+  const HOLD_DELAY = 120;
+  let holdTimer = null;
+  let startX = 0, startY = 0;
+  let active = false;
+
+  function startHold(e){
+    // ignore if the press started on the chip (so chip still works)
+    if(e.target && e.target.closest && e.target.closest('.label')) return;
+    startX = (e.touches ? e.touches[0].clientX : e.clientX);
+    startY = (e.touches ? e.touches[0].clientY : e.clientY);
+    active = true;
+    holdTimer = setTimeout(() => {
+      if(!active) return;
+      slide.classList.add('holding');
+    }, HOLD_DELAY);
+  }
+
+  function cancelHold(){
+    active = false;
+    clearTimeout(holdTimer);
+    slide.classList.remove('holding');
+  }
+
+  function moveCancel(e){
+    if(!active) return;
+    const x = (e.touches ? e.touches[0].clientX : e.clientX);
+    const y = (e.touches ? e.touches[0].clientY : e.clientY);
+    const dx = Math.abs(x - startX);
+    const dy = Math.abs(y - startY);
+    if(dx > 8 || dy > 8) cancelHold();
+  }
+
+  /* Touch events */
+  slide.addEventListener('touchstart', startHold, { passive:true });
+  slide.addEventListener('touchmove',  moveCancel, { passive:true });
+  slide.addEventListener('touchend',   cancelHold);
+  slide.addEventListener('touchcancel',cancelHold);
+
+  /* Mouse events (desktop testing) */
+  slide.addEventListener('mousedown', startHold);
+  window.addEventListener('mousemove', moveCancel);
+  window.addEventListener('mouseup',   cancelHold);
+  slide.addEventListener('mouseleave', cancelHold);
+
+  /* Block context menu on long-press (mobile) */
+  slide.addEventListener('contextmenu', e => e.preventDefault());
 }
 
 /* ============================================================
