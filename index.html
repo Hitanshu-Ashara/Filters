@@ -59,29 +59,24 @@
     flex:0 0 100%; height:100%; scroll-snap-align:center;
     display:flex; align-items:center; justify-content:center;
     background:#000; position:relative; overflow:hidden;
-    /* disable native long-press / selection on the slide */
     -webkit-touch-callout:none;
     -webkit-user-select:none; user-select:none;
     touch-action:pan-x;
   }
 
-  /* All layers stacked. Opacity-only toggling = zero flash, zero reload */
   .slide img{
     position:absolute; inset:0;
     width:100%; height:100%;
     object-fit:contain; display:block;
     pointer-events:none;
-    /* no transition → instant swap */
   }
   .slide img.layer-original{ opacity:0; z-index:2; }
   .slide img.layer-previous{ opacity:0; z-index:1; }
   .slide img.layer-current{  opacity:1; z-index:0; }
 
-  /* Comparing (chip) → show previous version */
   .slide.comparing img.layer-current{  opacity:0; }
   .slide.comparing img.layer-previous{ opacity:1; }
 
-  /* Holding (long-press) → show original, overrides everything */
   .slide.holding img.layer-current{  opacity:0; }
   .slide.holding img.layer-previous{ opacity:0; }
   .slide.holding img.layer-original{ opacity:1; z-index:3; }
@@ -90,7 +85,6 @@
     content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
     background: radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0, var(--vig,.12)) 100%);
   }
-  /* Hide vignette while showing original */
   .slide.holding::after{ opacity:0; }
 
   .slide .label{
@@ -114,7 +108,6 @@
     transition:background .2s, transform .2s; }
   .dots i.on{ background:#fff; transform:scale(1.25); }
 
-  /* Toast */
   .toast{
     position:fixed; bottom:24px; left:50%; transform:translate(-50%, 20px);
     background:#2a1515; color:#ffb4b4; padding:12px 20px; border-radius:10px;
@@ -125,7 +118,6 @@
   }
   .toast.show{ opacity:1; transform:translate(-50%, 0); }
 
-  /* Bottom sheet */
   .sheet-backdrop{
     position:fixed; inset:0;
     background:rgba(0,0,0,.65);
@@ -194,6 +186,8 @@
 <!-- =============== SVG FILTERS =============== -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+
+    <!-- ═══ F01V02 ═══ Kodachrome 70s + halation glow ═══ -->
     <filter id="kodachrome70s-v2" x="0" y="0" width="100%" height="100%"
             color-interpolation-filters="sRGB">
       <feComponentTransfer in="SourceGraphic" result="highlights">
@@ -240,6 +234,7 @@
         k1="0" k2="1" k3="0.5" k4="0"/>
     </filter>
 
+    <!-- ═══ F01V03 ═══ Kodachrome 70s + diffusion glow + soft focus ═══ -->
     <filter id="kodachrome70s-v3" x="0" y="0" width="100%" height="100%"
             color-interpolation-filters="sRGB">
       <feGaussianBlur in="SourceGraphic" stdDeviation="0.8" result="soft"/>
@@ -303,6 +298,91 @@
       <feComposite in="withHalation" in2="noiseCentered" operator="arithmetic"
         k1="0" k2="1" k3="0.5" k4="0"/>
     </filter>
+
+    <!-- ═══ F01V04 ═══ LESS BLUR, LESS YELLOW ═══ -->
+    <filter id="kodachrome70s-v4" x="0" y="0" width="100%" height="100%"
+            color-interpolation-filters="sRGB">
+
+      <!-- Soft focus reduced: 0.8px → 0.35px -->
+      <feGaussianBlur in="SourceGraphic" stdDeviation="0.35" result="soft"/>
+
+      <!-- Diffusion bloom: threshold raised (0.775 → 0.82), radius 18→10, strength 25→14% -->
+      <feComponentTransfer in="SourceGraphic" result="bloomExtract">
+        <feFuncR type="linear" slope="5" intercept="-4.1"/>
+        <feFuncG type="linear" slope="5" intercept="-4.1"/>
+        <feFuncB type="linear" slope="5" intercept="-4.1"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="bloomExtract" stdDeviation="10" result="bloomBlur"/>
+      <!-- Bloom tint: less saturated warm, closer to neutral ivory -->
+      <feColorMatrix in="bloomBlur" type="matrix" values="
+        1.02 0.02 0.02 0 0.01
+        0.02 0.94 0.02 0 0.005
+        0.00 0.02 0.86 0 0.00
+        0 0 0 1 0" result="bloomTint"/>
+      <feComponentTransfer in="bloomTint" result="bloomDim">
+        <feFuncR type="linear" slope="0.14"/>
+        <feFuncG type="linear" slope="0.14"/>
+        <feFuncB type="linear" slope="0.14"/>
+      </feComponentTransfer>
+
+      <!-- Grade: same saturation base -->
+      <feColorMatrix in="soft" type="saturate" values="1.15" result="sat"/>
+
+      <!-- Warmth reduced: red gain 1.08 → 1.03, green 1.03 → 1.01, blue restored 0.88 → 0.96
+           Red offset 0.015 → 0.005, green offset 0.010 → 0.003, blue offset pulled back to 0 -->
+      <feColorMatrix in="sat" type="matrix" values="
+        1.03  0.01  0.00  0  0.005
+        0.00  1.01  0.01  0  0.003
+        0.00  0.02  0.96  0 -0.002
+        0     0     0     1  0" result="warm"/>
+
+      <!-- Tone curve: less yellow cast — B channel raised slightly so highlights stay
+           closer to creamy ivory instead of yellow -->
+      <feComponentTransfer in="warm" result="curved">
+        <feFuncR type="table" tableValues="0.060 0.150 0.280 0.455 0.660 0.830 0.940 0.985"/>
+        <feFuncG type="table" tableValues="0.058 0.140 0.270 0.445 0.645 0.815 0.930 0.980"/>
+        <feFuncB type="table" tableValues="0.060 0.130 0.250 0.425 0.630 0.805 0.925 0.978"/>
+      </feComponentTransfer>
+
+      <!-- Halation: radius 12→8, strength 40→24%, tint less orange -->
+      <feComponentTransfer in="SourceGraphic" result="haloExtract">
+        <feFuncR type="linear" slope="3" intercept="-2"/>
+        <feFuncG type="linear" slope="3" intercept="-2"/>
+        <feFuncB type="linear" slope="3" intercept="-2"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="haloExtract" stdDeviation="8" result="haloBlur"/>
+      <feColorMatrix in="haloBlur" type="matrix" values="
+        1.18 0.10 0.00 0 0.02
+        0.14 0.95 0.00 0 0.01
+        0.00 0.00 0.65 0 0.00
+        0 0 0 1 0" result="haloWarm"/>
+      <feComponentTransfer in="haloWarm" result="haloDim">
+        <feFuncR type="linear" slope="0.24"/>
+        <feFuncG type="linear" slope="0.24"/>
+        <feFuncB type="linear" slope="0.24"/>
+      </feComponentTransfer>
+
+      <!-- Composite -->
+      <feBlend in="curved" in2="bloomDim" mode="screen" result="withBloom"/>
+      <feBlend in="withBloom" in2="haloDim" mode="screen" result="withHalation"/>
+
+      <!-- Grain (same as before) -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.85"
+                    numOctaves="2" seed="42" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0 0 0 0 1" result="noiseGray"/>
+      <feComponentTransfer in="noiseGray" result="noiseCentered">
+        <feFuncR type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncG type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncB type="linear" slope="0.8" intercept="-0.4"/>
+      </feComponentTransfer>
+      <feComposite in="withHalation" in2="noiseCentered" operator="arithmetic"
+        k1="0" k2="1" k3="0.5" k4="0"/>
+    </filter>
+
   </defs>
 </svg>
 
@@ -319,7 +399,7 @@
 <section id="reelScreen" class="screen">
   <div class="topbar">
     <button class="iconbtn" id="backBtn" aria-label="Back">&#8592;</button>
-    <div class="title" id="reelTitle">F01V03</div>
+    <div class="title" id="reelTitle">F01V04</div>
   </div>
   <div class="reel" id="reel"></div>
   <div class="dots" id="dots"></div>
@@ -330,7 +410,7 @@
 <div class="sheet" id="versionSheet" role="dialog" aria-modal="true">
   <div class="sheet-head">
     <button class="iconbtn" id="sheetClose" aria-label="Close">&#10005;</button>
-    <div class="sheet-title" id="sheetTitle">F01V03</div>
+    <div class="sheet-title" id="sheetTitle">F01V04</div>
   </div>
   <div class="sheet-body" id="sheetBody"></div>
 </div>
@@ -341,13 +421,14 @@
 /* ============================================================
    FILTER DATA
    ============================================================ */
-const VERSION      = 3;
-const PREV_VERSION = 2;
+const VERSION      = 4;
+const PREV_VERSION = 3;
 
 const FILTER_ID    = 'F01';
 const FILTER_CSS   = {
   2: 'url(#kodachrome70s-v2)',
-  3: 'url(#kodachrome70s-v3)'
+  3: 'url(#kodachrome70s-v3)',
+  4: 'url(#kodachrome70s-v4)'
 };
 const VIGNETTE     = 0.12;
 
@@ -355,6 +436,16 @@ const CURR_CODE = FILTER_ID + 'V' + String(VERSION).padStart(2, '0');
 const PREV_CODE = FILTER_ID + 'V' + String(PREV_VERSION).padStart(2, '0');
 
 const CHANGELOG = [
+  {
+    code: 'F01V04',
+    entries: [
+      { type:'removed', text:'Reduced soft-focus blur 0.8px \u2192 0.35px' },
+      { type:'removed', text:'Reduced diffusion bloom: radius 18\u219210px, strength 25%\u219214%, threshold 0.775\u21920.82' },
+      { type:'removed', text:'Reduced halation: radius 12\u21928px, strength 40%\u219224%' },
+      { type:'removed', text:'Toned down yellow/warmth: red gain 1.08\u21921.03, blue restored 0.88\u21920.96' },
+      { type:'neutral', text:'Adjusted tone curve to keep highlights creamier, less yellow' }
+    ]
+  },
   {
     code: 'F01V03',
     entries: [
@@ -498,10 +589,7 @@ fileInput.addEventListener('change', e => loadFile(e.target.files && e.target.fi
 drop.addEventListener('drop', e => loadFile(e.dataTransfer.files && e.dataTransfer.files[0]));
 
 /* ============================================================
-   BUILD REEL — 3 stacked layers per slide:
-     layer-current  (filtered, current version)  ← default
-     layer-previous (filtered, previous version) ← chip toggle
-     layer-original (no filter)                  ← long-press
+   BUILD REEL
    ============================================================ */
 function buildReel(){
   reel.innerHTML = '';
@@ -511,27 +599,23 @@ function buildReel(){
   slide.className = 'slide vignette';
   slide.style.setProperty('--vig', String(VIGNETTE));
 
-  /* Current version */
   const imgCurrent = document.createElement('img');
   imgCurrent.className = 'layer-current';
   imgCurrent.src = imageURL;
   imgCurrent.style.filter = FILTER_CSS[VERSION];
   slide.appendChild(imgCurrent);
 
-  /* Previous version */
   const imgPrevious = document.createElement('img');
   imgPrevious.className = 'layer-previous';
   imgPrevious.src = imageURL;
   imgPrevious.style.filter = FILTER_CSS[PREV_VERSION];
   slide.appendChild(imgPrevious);
 
-  /* Original (unfiltered) */
   const imgOriginal = document.createElement('img');
   imgOriginal.className = 'layer-original';
   imgOriginal.src = imageURL;
   slide.appendChild(imgOriginal);
 
-  /* Compare chip */
   const label = document.createElement('div');
   label.className = 'label';
   setLabelContent(label, CURR_CODE);
@@ -561,9 +645,6 @@ function setLabelContent(label, code){
 
 /* ============================================================
    LONG-PRESS TO SHOW ORIGINAL
-   - Works with touch + mouse
-   - Short delay (~120ms) avoids triggering on normal taps/swipes
-   - Cancels if the user moves (so reel scrolling still works)
    ============================================================ */
 function attachHoldHandlers(slide){
   const HOLD_DELAY = 120;
@@ -572,7 +653,6 @@ function attachHoldHandlers(slide){
   let active = false;
 
   function startHold(e){
-    // ignore if the press started on the chip (so chip still works)
     if(e.target && e.target.closest && e.target.closest('.label')) return;
     startX = (e.touches ? e.touches[0].clientX : e.clientX);
     startY = (e.touches ? e.touches[0].clientY : e.clientY);
@@ -593,24 +673,19 @@ function attachHoldHandlers(slide){
     if(!active) return;
     const x = (e.touches ? e.touches[0].clientX : e.clientX);
     const y = (e.touches ? e.touches[0].clientY : e.clientY);
-    const dx = Math.abs(x - startX);
-    const dy = Math.abs(y - startY);
-    if(dx > 8 || dy > 8) cancelHold();
+    if(Math.abs(x - startX) > 8 || Math.abs(y - startY) > 8) cancelHold();
   }
 
-  /* Touch events */
   slide.addEventListener('touchstart', startHold, { passive:true });
   slide.addEventListener('touchmove',  moveCancel, { passive:true });
   slide.addEventListener('touchend',   cancelHold);
   slide.addEventListener('touchcancel',cancelHold);
 
-  /* Mouse events (desktop testing) */
   slide.addEventListener('mousedown', startHold);
   window.addEventListener('mousemove', moveCancel);
   window.addEventListener('mouseup',   cancelHold);
   slide.addEventListener('mouseleave', cancelHold);
 
-  /* Block context menu on long-press (mobile) */
   slide.addEventListener('contextmenu', e => e.preventDefault());
 }
 
