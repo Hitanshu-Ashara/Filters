@@ -83,7 +83,11 @@
 
   .slide.vignette::after{
     content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
-    background: radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0, var(--vig,.12)) 100%);
+    background: radial-gradient(
+      ellipse at center,
+      transparent 42%,
+      rgba(var(--vig-color, 0,0,0), var(--vig, .12)) 100%
+    );
   }
   .slide.holding::after{ opacity:0; }
 
@@ -97,6 +101,8 @@
     display:flex; align-items:center; gap:7px;
   }
   .slide .label .cmp{ opacity:.7; font-weight:400; font-size:.9em; }
+  .slide .label.no-compare{ cursor:default; }
+  .slide .label.no-compare .cmp{ display:none; }
   .slide.comparing .label{ background:rgba(255,255,255,.92); color:#000; }
   .slide.holding .label{ opacity:0; pointer-events:none; }
 
@@ -260,6 +266,210 @@
         0.00 1.03 0.02 0 0.010
         0.00 0.03 0.88 0 -0.010
         0 0 0 1 0" result="warm"/>
+      <feComponentTransfer in="warm" result="curved">
+        <feFuncR type="table" tableValues="0.060 0.150 0.280 0.460 0.670 0.840 0.950 0.990"/>
+        <feFuncG type="table" tableValues="0.055 0.130 0.260 0.440 0.640 0.810 0.920 0.970"/>
+        <feFuncB type="table" tableValues="0.050 0.110 0.220 0.390 0.590 0.760 0.880 0.940"/>
+      </feComponentTransfer>
+      <feComponentTransfer in="SourceGraphic" result="haloExtract">
+        <feFuncR type="linear" slope="3" intercept="-2"/>
+        <feFuncG type="linear" slope="3" intercept="-2"/>
+        <feFuncB type="linear" slope="3" intercept="-2"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="haloExtract" stdDeviation="12" result="haloBlur"/>
+      <feColorMatrix in="haloBlur" type="matrix" values="
+        1.30 0.15 0.00 0 0.04
+        0.20 0.90 0.00 0 0.01
+        0.00 0.00 0.50 0 0.00
+        0 0 0 1 0" result="haloWarm"/>
+      <feComponentTransfer in="haloWarm" result="haloDim">
+        <feFuncR type="linear" slope="0.40"/>
+        <feFuncG type="linear" slope="0.40"/>
+        <feFuncB type="linear" slope="0.40"/>
+      </feComponentTransfer>
+      <feBlend in="curved" in2="bloomDim" mode="screen" result="withBloom"/>
+      <feBlend in="withBloom" in2="haloDim" mode="screen" result="withHalation"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.85"
+                    numOctaves="2" seed="42" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0 0 0 0 1" result="noiseGray"/>
+      <feComponentTransfer in="noiseGray" result="noiseCentered">
+        <feFuncR type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncG type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncB type="linear" slope="0.8" intercept="-0.4"/>
+      </feComponentTransfer>
+      <feComposite in="withHalation" in2="noiseCentered" operator="arithmetic"
+        k1="0" k2="1" k3="0.5" k4="0"/>
+    </filter>
+
+    <!-- ═══ F01V04 ═══ Kodachrome 70s — less blur, less yellow ═══ -->
+    <filter id="kodachrome70s-v4" x="0" y="0" width="100%" height="100%"
+            color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="0.35" result="soft"/>
+      <feComponentTransfer in="SourceGraphic" result="bloomExtract">
+        <feFuncR type="linear" slope="5" intercept="-4.1"/>
+        <feFuncG type="linear" slope="5" intercept="-4.1"/>
+        <feFuncB type="linear" slope="5" intercept="-4.1"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="bloomExtract" stdDeviation="10" result="bloomBlur"/>
+      <feColorMatrix in="bloomBlur" type="matrix" values="
+        1.02 0.02 0.02 0 0.01
+        0.02 0.94 0.02 0 0.005
+        0.00 0.02 0.86 0 0.00
+        0 0 0 1 0" result="bloomTint"/>
+      <feComponentTransfer in="bloomTint" result="bloomDim">
+        <feFuncR type="linear" slope="0.14"/>
+        <feFuncG type="linear" slope="0.14"/>
+        <feFuncB type="linear" slope="0.14"/>
+      </feComponentTransfer>
+      <feColorMatrix in="soft" type="saturate" values="1.15" result="sat"/>
+      <feColorMatrix in="sat" type="matrix" values="
+        1.03  0.01  0.00  0  0.005
+        0.00  1.01  0.01  0  0.003
+        0.00  0.02  0.96  0 -0.002
+        0     0     0     1  0" result="warm"/>
+      <feComponentTransfer in="warm" result="curved">
+        <feFuncR type="table" tableValues="0.060 0.150 0.280 0.455 0.660 0.830 0.940 0.985"/>
+        <feFuncG type="table" tableValues="0.058 0.140 0.270 0.445 0.645 0.815 0.930 0.980"/>
+        <feFuncB type="table" tableValues="0.060 0.130 0.250 0.425 0.630 0.805 0.925 0.978"/>
+      </feComponentTransfer>
+      <feComponentTransfer in="SourceGraphic" result="haloExtract">
+        <feFuncR type="linear" slope="3" intercept="-2"/>
+        <feFuncG type="linear" slope="3" intercept="-2"/>
+        <feFuncB type="linear" slope="3" intercept="-2"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="haloExtract" stdDeviation="8" result="haloBlur"/>
+      <feColorMatrix in="haloBlur" type="matrix" values="
+        1.18 0.10 0.00 0 0.02
+        0.14 0.95 0.00 0 0.01
+        0.00 0.00 0.65 0 0.00
+        0 0 0 1 0" result="haloWarm"/>
+      <feComponentTransfer in="haloWarm" result="haloDim">
+        <feFuncR type="linear" slope="0.24"/>
+        <feFuncG type="linear" slope="0.24"/>
+        <feFuncB type="linear" slope="0.24"/>
+      </feComponentTransfer>
+      <feBlend in="curved" in2="bloomDim" mode="screen" result="withBloom"/>
+      <feBlend in="withBloom" in2="haloDim" mode="screen" result="withHalation"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.85"
+                    numOctaves="2" seed="42" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0 0 0 0 1" result="noiseGray"/>
+      <feComponentTransfer in="noiseGray" result="noiseCentered">
+        <feFuncR type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncG type="linear" slope="0.8" intercept="-0.4"/>
+        <feFuncB type="linear" slope="0.8" intercept="-0.4"/>
+      </feComponentTransfer>
+      <feComposite in="withHalation" in2="noiseCentered" operator="arithmetic"
+        k1="0" k2="1" k3="0.5" k4="0"/>
+    </filter>
+
+    <!-- ═══ F02V01 ═══ 90s Point-and-Shoot Flash Film ═══ -->
+    <filter id="F02V01" x="0" y="0" width="100%" height="100%"
+            color-interpolation-filters="sRGB">
+
+      <!-- 1. Base soft-focus (point-and-shoot lens, 1px) -->
+      <feGaussianBlur in="SourceGraphic" stdDeviation="1" result="soft"/>
+
+      <!-- 2. Overall saturate -0.10 with vibrance compromise (0.92) -->
+      <feColorMatrix in="soft" type="saturate" values="0.92" result="desat"/>
+
+      <!-- 3. Cool temperature base (-5): tiny blue push, slight green tint -->
+      <feColorMatrix in="desat" type="matrix" values="
+        0.98  0.00  0.00  0  0.000
+        0.00  1.00  0.01  0  0.005
+        0.00  0.02  1.04  0  0.010
+        0     0     0     1  0" result="cooled"/>
+
+      <!-- 4. Tone curve — split-tone feel:
+           lifted cool slate blacks → warm ivory highlights
+           R at black 0.06, B at black 0.10 (cool/milky charcoal)
+           R at white 0.99, B at white 0.945 (warm cream highlight) -->
+      <feComponentTransfer in="cooled" result="curved">
+        <feFuncR type="table" tableValues="0.060 0.135 0.250 0.435 0.635 0.820 0.945 0.990"/>
+        <feFuncG type="table" tableValues="0.075 0.150 0.260 0.435 0.625 0.805 0.930 0.980"/>
+        <feFuncB type="table" tableValues="0.100 0.160 0.265 0.430 0.615 0.790 0.915 0.945"/>
+      </feComponentTransfer>
+
+      <!-- 5. Bloom: threshold 0.80, blur 15px, warm cream (#FFF0DC), 15% -->
+      <feComponentTransfer in="SourceGraphic" result="bloomExtract">
+        <feFuncR type="linear" slope="5" intercept="-4"/>
+        <feFuncG type="linear" slope="5" intercept="-4"/>
+        <feFuncB type="linear" slope="5" intercept="-4"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="bloomExtract" stdDeviation="15" result="bloomBlur"/>
+      <feColorMatrix in="bloomBlur" type="matrix" values="
+        1.03 0.02 0.00 0 0.015
+        0.02 0.94 0.02 0 0.008
+        0.00 0.02 0.84 0 0.000
+        0    0    0    1 0" result="bloomTint"/>
+      <feComponentTransfer in="bloomTint" result="bloomDim">
+        <feFuncR type="linear" slope="0.15"/>
+        <feFuncG type="linear" slope="0.15"/>
+        <feFuncB type="linear" slope="0.15"/>
+      </feComponentTransfer>
+
+      <!-- 6. Halation: subtle warm edge bleed, 10px, 18% -->
+      <feComponentTransfer in="SourceGraphic" result="haloExtract">
+        <feFuncR type="linear" slope="3" intercept="-2"/>
+        <feFuncG type="linear" slope="3" intercept="-2"/>
+        <feFuncB type="linear" slope="3" intercept="-2"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="haloExtract" stdDeviation="10" result="haloBlur"/>
+      <feColorMatrix in="haloBlur" type="matrix" values="
+        1.20 0.10 0.00 0 0.02
+        0.15 0.90 0.00 0 0.01
+        0.00 0.00 0.55 0 0.00
+        0    0    0    1 0" result="haloWarm"/>
+      <feComponentTransfer in="haloWarm" result="haloDim">
+        <feFuncR type="linear" slope="0.18"/>
+        <feFuncG type="linear" slope="0.18"/>
+        <feFuncB type="linear" slope="0.18"/>
+      </feComponentTransfer>
+
+      <!-- 7. Composite -->
+      <feBlend in="curved" in2="bloomDim" mode="screen" result="withBloom"/>
+      <feBlend in="withBloom" in2="haloDim" mode="screen" result="withHalation"/>
+
+      <!-- 8. Grain: medium-fine, ~15% visible -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.75"
+                    numOctaves="2" seed="7" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0.33 0.33 0.33 0 0
+        0    0    0    0 1" result="noiseGray"/>
+      <feComponentTransfer in="noiseGray" result="noiseCentered">
+        <feFuncR type="linear" slope="1.0" intercept="-0.5"/>
+        <feFuncG type="linear" slope="1.0" intercept="-0.5"/>
+        <feFuncB type="linear" slope="1.0" intercept="-0.5"/>
+      </feComponentTransfer>
+      <feComposite in="withHalation" in2="noiseCentered" operator="arithmetic"
+        k1="0" k2="1" k3="0.6" k4="0"/>
+    </filter>
+
+  </defs>
+</svg>
+
+<!-- =============== UPLOAD =============== -->
+<section id="uploadScreen" class="screen active">
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept="image/*">
+    <div class="big">Tap to add a photo</div>
+    <div class="hint">or drag &amp; drop it here</div>
+  </label>
+</section>
+
+<!-- =============== REEL =============== -->
+<section id="reelScreen" class="screen">
+  <div class="topbar">
+    <button class="iconbtn" id="backBtn" aria-label="Back">0 0 0 1 0" result="warm"/>
       <feComponentTransfer in="warm" result="curved">
         <feFuncR type="table" tableValues="0.060 0.150 0.280 0.460 0.670 0.840 0.950 0.990"/>
         <feFuncG type="table" tableValues="0.055 0.130 0.260 0.440 0.640 0.810 0.920 0.970"/>
